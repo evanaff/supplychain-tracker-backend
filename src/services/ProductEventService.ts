@@ -257,38 +257,6 @@ class ProductEventService {
         return dataHash
     }
 
-    async getDataHashByBlockchainAddress(productEventId: string, blockchainAddress: string) {
-        const productEventRecord = await this.getProductEventByIdFromDatabase(productEventId);
-        if (!productEventRecord) {
-            throw new NotFoundError("Product event not found");
-        }
-
-        const lowerCaseBlockchainAddress = blockchainAddress.toLowerCase();
-        if (productEventRecord.actorJson.blockchainAddress !== lowerCaseBlockchainAddress) {
-            throw new InvariantError("User is not the actor of product event")
-        }
-
-        const timestamp = typeof productEventRecord.timestamp === "string"
-            ? productEventRecord.timestamp
-            : productEventRecord.timestamp.toISOString();
-
-        const jsonPayload = {
-            productLotId: productEventRecord.productLotId,
-            productLot: productEventRecord.productLotsJson,
-            product: productEventRecord.productJson,
-            actor: productEventRecord.actorJson,
-            sourceLocation: productEventRecord.sourceLocationJson,
-            destinationLocation: productEventRecord.destinationLocationJson,
-            supplyChainActivity: productEventRecord.supplyChainActivity,
-            timestamp,
-        };
-        const stringPayload = JSON.stringify(jsonPayload); 
-        
-        const dataHash = keccak256(toUtf8Bytes(stringPayload));
-
-        return dataHash
-    }
-
     async getLastProductEvent(productLotId: string) {
         const productLotRecord = await db.query.productLots.findFirst({
             where: eq(schema.productLots.id, productLotId)

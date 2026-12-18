@@ -130,6 +130,13 @@ class ProductEventService {
             throw new NotFoundError("Actor not found");
         }
 
+        let destinationLocationRecord;
+        if (payload.destinationLocationGln) {
+            destinationLocationRecord = await db.query.locations.findFirst({
+                where: eq(schema.locations.gln, payload.destinationLocationGln)
+            });
+        }
+
         const lastProductEvent = await this.getLastProductEvent(payload.productLotId);
 
         switch (payload.supplyChainActivity) {
@@ -139,6 +146,9 @@ class ProductEventService {
                 }
                 if (actorRecord.role !== "GROWER") {
                     throw new InvariantError("Invalid actor role");
+                }
+                if (actorRecord.locationGln !== currentOwner.locationGln) {
+                    throw new InvariantError("Invalid actor location")
                 }
                 break;
         
@@ -157,6 +167,12 @@ class ProductEventService {
                 }
                 if (actorRecord.locationGln === payload.destinationLocationGln) {
                     throw new InvariantError("Source location and destination location must be different")
+                }
+                if (actorRecord.role === "GROWER" && destinationLocationRecord?.allowedRole !== "DISTRIBUTOR") {
+                    throw new InvariantError("Invalid destination location")
+                }
+                if (actorRecord.role === "DISTRIBUTOR" && destinationLocationRecord?.allowedRole !== "RETAILER") {
+                    throw new InvariantError("Invalid destination location")
                 }
                 if (actorRecord.role === "RETAILER") {
                     throw new InvariantError("Invalid actor role");
@@ -185,6 +201,9 @@ class ProductEventService {
                 if (actorRecord.role !== "RETAILER") {
                     throw new InvariantError("Invalid actor role");
                 }
+                if (actorRecord.locationGln !== currentOwner.locationGln) {
+                    throw new InvariantError("Invalid actor location")
+                }
                 break;
         
             default:
@@ -193,7 +212,7 @@ class ProductEventService {
     }
 
     async getProductEventByIdFromDatabase(id: string) {
-        const ProductEventRecord = await db.query.productEvents.findFirst({
+        const productEventRecord = await db.query.productEvents.findFirst({
             where: eq(schema.productEvents.id, id),
             with: {
                 productLot: {
@@ -204,33 +223,31 @@ class ProductEventService {
             }
         });
 
-        if (!ProductEventRecord) {
+        if (!productEventRecord) {
             throw new NotFoundError("Product event not found");
         }
 
-        return ProductEventRecord
+        return productEventRecord
     }
 
-    async generateDataHash(ProductEventId: string) {
-        const ProductEvent = await db.query.productEvents.findFirst({
-            where: eq(schema.productEvents.id, ProductEventId)
-        });
-        if (!ProductEvent) {
+    async generateDataHash(productEventId: string) {
+        const productEventRecord = await this.getProductEventByIdFromDatabase(productEventId);
+        if (!productEventRecord) {
             throw new NotFoundError("Product event not found");
         }
 
-        const timestamp = typeof ProductEvent.timestamp === "string"
-            ? ProductEvent.timestamp
-            : ProductEvent.timestamp.toISOString();
+        const timestamp = typeof productEventRecord.timestamp === "string"
+            ? productEventRecord.timestamp
+            : productEventRecord.timestamp.toISOString();
 
         const jsonPayload = {
-            productLotId: ProductEvent.productLotId,
-            productLot: ProductEvent.productLotsJson,
-            product: ProductEvent.productJson,
-            actor: ProductEvent.actorJson,
-            sourceLocation: ProductEvent.sourceLocationJson,
-            destinationLocation: ProductEvent.destinationLocationJson,
-            supplyChainActivity: ProductEvent.supplyChainActivity,
+            productLotId: productEventRecord.productLotId,
+            productLot: productEventRecord.productLotsJson,
+            product: productEventRecord.productJson,
+            actor: productEventRecord.actorJson,
+            sourceLocation: productEventRecord.sourceLocationJson,
+            destinationLocation: productEventRecord.destinationLocationJson,
+            supplyChainActivity: productEventRecord.supplyChainActivity,
             timestamp,
         };
         const stringPayload = JSON.stringify(jsonPayload); 
